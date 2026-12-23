@@ -1,0 +1,53 @@
+{
+  "name": "chatfolio",
+  "displayName": "%extension.name%",
+  "description": "%extension.description%",
+  "publisher": "KukisamaTeam",
+  "version": "0.2.0",
+  "private": true,
+  "engines": { "vscode": "^1.143.1" },
+  "main": "./dist/extension.cjs",
+  "extensionKind": ["ui"],
+  "categories": ["Other"],
+  "keywords": ["copilot", "chat", "export", "html", "transcript", "mcp"],
+  "repository": { "type": "git", "url": "https://github.com/kukisama/chatfolio.git", "directory": "vscode-chat-html" },
+  "activationEvents": ["onView:chatfolio.sessions"],
+  "contributes": {
+    "viewsContainers": { "activitybar": [{ "id": "chatfolio", "title": "Chatfolio", "icon": "media/archive.svg" }] },
+    "views": { "chatfolio": [{ "id": "chatfolio.sessions", "name": "%view.sessions%" }] },
+    "viewsWelcome": [{ "view": "chatfolio.sessions", "contents": "%view.welcome%" }],
+    "commands": [
+      { "command": "chatfolio.exportSession", "title": "%command.export%", "category": "Chatfolio", "icon": "$(export)" },
+      { "command": "chatfolio.openFile", "title": "%command.open%", "category": "Chatfolio", "icon": "$(go-to-file)" },
+      { "command": "chatfolio.refresh", "title": "%command.refresh%", "category": "Chatfolio", "icon": "$(refresh)" }
+    ],
+    "menus": {
+      "view/item/context": [
+        { "command": "chatfolio.exportSession", "when": "view == chatfolio.sessions && viewItem == chatfolio.session", "group": "inline" },
+        { "command": "chatfolio.exportSession", "when": "view == chatfolio.sessions && viewItem == chatfolio.session", "group": "navigation" }
+      ],
+      "view/title": [
+        { "command": "chatfolio.openFile", "when": "view == chatfolio.sessions", "group": "navigation@1" },
+        { "command": "chatfolio.refresh", "when": "view == chatfolio.sessions", "group": "navigation@2" }
+      ],
+      "commandPalette": [{ "command": "chatfolio.exportSession", "when": "false" }]
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit && node scripts/build.mjs",
+    "package": "npm run build && cd ../target/vscode-chat-html && node ../../vscode-chat-html/node_modules/@vscode/vsce/vsce package --no-dependencies --out ../chatfolio-0.2.0.vsix",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test test/export.test.ts"
+  },
+  "dependencies": {
+    "highlight.js": "11.13.0",
+    "markdown-it": "15.2.0"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "@types/markdown-it": "14.1.2",
+    "@types/node": "22.15.30",
+    "@types/vscode": "1.150.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

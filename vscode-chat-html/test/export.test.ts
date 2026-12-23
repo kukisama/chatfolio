@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { exportHtml, renderSession } from '../src/render.ts';
+import { findSource, loadSession, parseTarget, type Session } from '../src/session.ts';
+
+const id = 'bbbbbbbb-0000-4000-8000-000000000002';
+const gif = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+test('takes the right-click item, not selection or unrecognized resources', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'chat-test-'));
+    try {
+        const resource = { scheme: 'vscode-chat-session', authority: 'local', path: '/' + Buffer.from(id).toString('base64url') };
+        const target = parseTarget({session: {resource, label: 'Same name'}, sessions: [{ label: 'Same name' }]});
+        assert.deepEqual(target, { id, title: 'Same name', kind: 'vscode' });
+        assert.equal(parseTarget({ resource: { ...resource, path: '/Li4' } }), undefined);
+        assert.equal(parseTarget({ resource: { ...resource, authority: 'remote' } }), undefined);
+        assert.equal(parseTarget({ resource: { scheme: 'copilotcli', authority: '', path: '/' + id } })?.id, id);
+        const context = { storageUri: { scheme: 'file', fsPath: join(root, 'plugin') }, globalStorageUri: { scheme: 'file', fsPath: join(root, 'global', 'plugin') } };
+        const directory = join(root, 'chatSessions');
+        await mkdir(directory);
+        await writeFile(join(directory, 'chat-3.jsonl'), 'another session');
+        assert.equal(await findSource(target!, context), undefined);
+        const file = join(directory, id + '.jsonl');
+        await writeFile(file, 'target');
+        assert.equal(await findSource(target!, context), file);
+    } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('replays VS Code journal, repairs literal newline and rejects damaged or unsafe updates', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'chat-test-'));
+    try {
+        const path = join(root, 'local.jsonl');
+        const lines = [
+            {kind: 0, v: {requests: [], customTitle: 'old'}},
+            {kind: 2, k: ['requests'], v: [{message: 'hello', response: ['old']}]},
+            {kind: 1, k: ['customTitle']},
+            {kind: 2, k: ['requests', 0, 'response'], i: 0},
+            {kind: 2, k: ['requests', 0, 'response'], v: ['new\nmessage', 'old']},
+            {kind: 2, k: ['requests', 0, 'response'], i: 1, v: ['end']},
+        ];
+        const source = '\uFEFF' + lines.map(row => JSON.stringify(row).replaceAll('\\n', '\n')).join('\r\n');
+        await writeFile(path, source);
+        assert.deepEqual(await loadSession(path), { requests: [{message: 'hello', response: ['new\nmessage', 'end']}] });
+        assert.equal(await readFile(path, 'utf8'), source);
+        await writeFile(path, source + '\n{"kind":2,');
+        await assert.rejects(loadSession(path), /记录不完整/);
+        await writeFile(path, source + '\n{"kind":1,"k":["__proto__"],"v":{"unsafe":true}}');
+        await assert.rejects(loadSession(path), /不支持的 JSONL 更新/);
+    } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('exports CLI tool payloads only when selected and never overwrites a destination', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'chat-test-'));
+    try {
+        const source = join(root, 'events.jsonl');
+        const destination = join(root, 'out.html');
+        const events = [
+            {type: 'session.start', data: {sessionId: id}},
+            {type: 'user.message', data: {content: 'MCP test'}},
+            {type: 'tool.execution_start', data: {toolCallId: 'one', mcpToolName: 'lookup', mcpServerName: 'Fixture', arguments: {ticket: 'PRIVATE-TICKET'}}},
+            {type: 'tool.execution_complete', data: {toolCallId: 'one', success: false, result: {structuredContent: {state: 'PRIVATE-STATE'}, content: 'PRIVATE-TEXT'}}},
+            {type: 'assistant.message', data: {content: 'Result'}},
+        ];
+        await writeFile(source, events.map(row => JSON.stringify(row)).join('\n'));
+        await exportHtml(source, destination);
+        const shared = await readFile(destination, 'utf8');
+        assert.doesNotMatch(shared, /PRIVATE-/);
+        await assert.rejects(exportHtml(source, destination, {includeTools: true}), {code: 'EEXIST'});
+        assert.equal(await readFile(destination, 'utf8'), shared);
+        const full = [...renderSession(await loadSession(source), {includeTools: true})].join('');
+        for (const match of ['tool-payload tool-input', 'tool-payload tool-output', 'PRIVATE-TICKET', 'PRIVATE-STATE', 'PRIVATE-TEXT', 'Fixture · MCP', '失败']) assert.ok(full.includes(match), match);
+    } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('retains layout, code, fragments, images and only the fixed offline script', () => {
+    const session: Session = { requests: [{
+        message: `![inline](data:image/gif;base64,${gif}) ![remote](https://example.test/image.gif)`,
+        variableData: { variables: [{kind: 'image', name: 'attachment', mimeType: 'image/gif', value: {$base64: gif}}] },
+        response: [
+            {value: '[unsafe](javascript:alert%281%29) [file](file:///a) <script>X</script>\n\n```python\nif 1 < 2:\n\tprint("<tag>&")  \n```'},
+            {kind: 'toolInvocationSerialized', toolId: 'parent', toolCallId: 'parent'},
+            {kind: 'toolInvocationSerialized', toolId: 'child', subAgentInvocationId: 'parent'},
+        ],
+    }] };
+    const page = [...renderSession(session)].join('');
+    for (const marker of ['class="user-message"', 'class="response"', 'hljs-keyword', 'class="copy-code"', 'href="#turn-1-part-3"', 'href="#turn-1-part-2"']) assert.ok(page.includes(marker), marker);
+    assert.equal(page.split(`src="data:image/gif;base64,${gif}"`).length - 1, 2);
+    assert.doesNotMatch(page, /(?:src="http|href="javascript:|href="file:|<script>X)/);
+    const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(scripts.length, 1);
+    assert.ok(page.includes(`script-src 'sha256-${createHash('sha256').update(scripts[0][1]).digest('base64')}'`));
+});

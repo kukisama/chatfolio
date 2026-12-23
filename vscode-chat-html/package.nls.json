@@ -1,0 +1,9 @@
+{
+  "extension.name": "Chatfolio — Chat to HTML",
+  "extension.description": "Export local Copilot chats as offline HTML with code, screenshots, and optional tool receipts.",
+  "view.sessions": "Chat History",
+  "view.welcome": "No local chat files were found for this workspace.\n[Open Session File](command:chatfolio.openFile)",
+  "command.export": "Export as HTML…",
+  "command.open": "Open Session File…",
+  "command.refresh": "Refresh Sessions"
+}

@@ -1,0 +1,9 @@
+{
+  "extension.name": "Copilot 聊天记录导出",
+  "extension.description": "将本地 Copilot 聊天导出为离线 HTML，保留代码、截图和可选的工具回执。",
+  "view.sessions": "聊天记录",
+  "view.welcome": "当前工作区没有找到本地聊天文件。\n[打开会话文件](command:chatfolio.openFile)",
+  "command.export": "导出为 HTML…",
+  "command.open": "打开会话文件…",
+  "command.refresh": "刷新会话"
+}
