@@ -7,7 +7,7 @@ const { scripts, dependencies, devDependencies, private: localOnly, ...manifest 
 await build({ entryPoints: ['src/extension.ts'], outfile: resolve(target, manifest.main), bundle: true,
     platform: 'node', format: 'cjs', target: 'node22', external: ['vscode'], minify: true, legalComments: 'eof' });
 await mkdir(resolve(target, 'media'), { recursive: true });
-for (const file of ['package.nls.json', 'package.nls.zh-cn.json', 'media/archive.svg', 'README.md', 'CHANGELOG.md']) {
+for (const file of ['package.nls.json', 'package.nls.zh-cn.json', 'media/archive.svg', manifest.icon, 'README.md', 'CHANGELOG.md']) {
     await copyFile(file, resolve(target, file));
 }
 const licenses = [];
@@ -22,4 +22,4 @@ for (const pkg of ['highlight.js', 'markdown-it', 'argparse', 'entities', 'linki
 }
 await writeFile(resolve(target, 'ThirdPartyNotices.txt'), licenses.join('\n\n'));
 await writeFile(resolve(target, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
-await writeFile(resolve(target, '.vscodeignore'), '**\n!README.md\n!CHANGELOG.md\n!ThirdPartyNotices.txt\n!package.json\n!package.nls*.json\n!dist/extension.cjs\n!media/archive.svg\n');
+await writeFile(resolve(target, '.vscodeignore'), `**\n!README.md\n!CHANGELOG.md\n!ThirdPartyNotices.txt\n!package.json\n!package.nls*.json\n!dist/extension.cjs\n!media/archive.svg\n!${manifest.icon}\n`);
