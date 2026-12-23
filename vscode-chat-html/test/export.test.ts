@@ -3,12 +3,61 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { exportHtml, renderSession } from '../src/render.ts';
+import { formatRelativeTime, listHistory } from '../src/history.ts';
 import { findSource, loadSession, parseTarget, type Session } from '../src/session.ts';
 
 const id = 'bbbbbbbb-0000-4000-8000-000000000002';
 const gif = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+test('lists indexed top-level sessions with VS Code titles and relative dates', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'chat-history-'));
+    try {
+        const workspace = join(root, 'workspace');
+        const sessions = join(workspace, 'chatSessions');
+        const storage = join(workspace, 'KukisamaTeam.chatfolio');
+        const globalStorage = join(root, 'global', 'KukisamaTeam.chatfolio');
+        const child = 'aaaaaaaa-0000-4000-8000-000000000001';
+        const orphan = 'aaaaaaaa-0000-4000-8000-000000000003';
+        await mkdir(sessions, { recursive: true });
+        await mkdir(storage);
+        await mkdir(globalStorage, { recursive: true });
+        for (const name of [id, child, orphan]) await writeFile(join(sessions, `${name}.jsonl`), JSON.stringify({kind: 0, v: {customTitle: 'journal title'}}));
+        const database = new DatabaseSync(join(workspace, 'state.vscdb'));
+        database.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+        database.prepare('INSERT INTO ItemTable VALUES (?, ?)').run('chat.ChatSessionStore.index', JSON.stringify({entries: {
+            [id]: {sessionId: id, title: 'Top-level question', lastMessageDate: 1_700_000_000_000},
+            [child]: {sessionId: child, title: '已派生: Top-level question', lastMessageDate: 1_700_000_100_000},
+        }}));
+        database.close();
+        const rows = await listHistory({storageUri: {scheme: 'file', fsPath: storage}, globalStorageUri: {scheme: 'file', fsPath: globalStorage}}, [], root);
+        assert.deepEqual(rows.map(({id: session, title, modified}) => ({session, title, modified})), [
+            {session: id, title: 'Top-level question', modified: 1_700_000_000_000},
+        ]);
+        assert.equal(formatRelativeTime(1_700_000_000_000, 1_700_000_000_000 + 33 * 60_000, 'zh-CN'), '33分钟前');
+        assert.equal(formatRelativeTime(1_700_000_000_000, 1_700_000_000_000 + 8 * 86_400_000, 'zh-CN'), '1周前');
+    } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('fallback history still hides explicitly derived journal titles', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'chat-history-fallback-'));
+    try {
+        const workspace = join(root, 'workspace');
+        const sessions = join(workspace, 'chatSessions');
+        const storage = join(workspace, 'KukisamaTeam.chatfolio');
+        const globalStorage = join(root, 'global', 'KukisamaTeam.chatfolio');
+        const child = 'aaaaaaaa-0000-4000-8000-000000000001';
+        await mkdir(sessions, { recursive: true });
+        await mkdir(storage);
+        await mkdir(globalStorage, { recursive: true });
+        await writeFile(join(sessions, `${id}.jsonl`), JSON.stringify({kind: 0, v: {customTitle: 'Top-level question'}}));
+        await writeFile(join(sessions, `${child}.jsonl`), JSON.stringify({kind: 0, v: {customTitle: 'Forked: Top-level question'}}));
+        const rows = await listHistory({storageUri: {scheme: 'file', fsPath: storage}, globalStorageUri: {scheme: 'file', fsPath: globalStorage}}, [], root);
+        assert.deepEqual(rows.map(row => row.title), ['Top-level question']);
+    } finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test('takes the right-click item, not selection or unrecognized resources', async () => {
     const root = await mkdtemp(join(tmpdir(), 'chat-test-'));

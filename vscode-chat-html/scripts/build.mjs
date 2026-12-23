@@ -10,6 +10,7 @@ await mkdir(resolve(target, 'media'), { recursive: true });
 for (const file of ['package.nls.json', 'package.nls.zh-cn.json', 'media/archive.svg', manifest.icon, 'README.md', 'CHANGELOG.md']) {
     await copyFile(file, resolve(target, file));
 }
+await copyFile('../LICENSE', resolve(target, 'LICENSE'));
 const licenses = [];
 for (const pkg of ['highlight.js', 'markdown-it', 'argparse', 'entities', 'linkify-it', 'mdurl', 'punycode.js', 'uc.micro']) {
     for (const name of ['LICENSE', 'LICENSE.md', 'LICENSE.txt']) {
@@ -22,4 +23,4 @@ for (const pkg of ['highlight.js', 'markdown-it', 'argparse', 'entities', 'linki
 }
 await writeFile(resolve(target, 'ThirdPartyNotices.txt'), licenses.join('\n\n'));
 await writeFile(resolve(target, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
-await writeFile(resolve(target, '.vscodeignore'), `**\n!README.md\n!CHANGELOG.md\n!ThirdPartyNotices.txt\n!package.json\n!package.nls*.json\n!dist/extension.cjs\n!media/archive.svg\n!${manifest.icon}\n`);
+await writeFile(resolve(target, '.vscodeignore'), `**\n!README.md\n!CHANGELOG.md\n!LICENSE\n!ThirdPartyNotices.txt\n!package.json\n!package.nls*.json\n!dist/extension.cjs\n!media/archive.svg\n!${manifest.icon}\n`);

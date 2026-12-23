@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { listHistory, type HistoryItem } from './history.ts';
+import { formatRelativeTime, listHistory, type HistoryItem } from './history.ts';
 
 const zh = /^zh(?:-|$)/i.test(vscode.env.language);
 const ui = (english: string, chinese: string) => zh ? chinese : english;
@@ -12,9 +12,9 @@ class SessionItem extends vscode.TreeItem {
         this.id = `${entry.kind}:${entry.id}`;
         this.contextValue = 'chatfolio.session';
         this.iconPath = new vscode.ThemeIcon('comment-discussion');
-        const time = new Date(entry.modified).toLocaleString(vscode.env.language);
-        this.description = `${entry.kind === 'cli' ? 'CLI · ' : ''}${time} · ${entry.id.slice(-8)}`;
-        this.tooltip = `${entry.title}\n${this.description}`;
+        const relative = formatRelativeTime(entry.modified, Date.now(), vscode.env.language);
+        this.description = `${entry.kind === 'cli' ? 'CLI · ' : ''}${relative}`;
+        this.tooltip = `${entry.title}\n${new Date(entry.modified).toLocaleString(vscode.env.language)}`;
     }
 }
 
