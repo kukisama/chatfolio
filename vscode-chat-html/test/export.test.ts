@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -56,6 +56,103 @@ test('fallback history still hides explicitly derived journal titles', async () 
         await writeFile(join(sessions, `${child}.jsonl`), JSON.stringify({kind: 0, v: {customTitle: 'Forked: Top-level question'}}));
         const rows = await listHistory({storageUri: {scheme: 'file', fsPath: storage}, globalStorageUri: {scheme: 'file', fsPath: globalStorage}}, [], root);
         assert.deepEqual(rows.map(row => row.title), ['Top-level question']);
+    } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('lists all Copilot CLI sessions without requiring an open workspace', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'chat-history-cli-'));
+    try {
+        const workspace = join(root, 'workspace');
+        const storage = join(workspace, 'KukisamaTeam.chatfolio');
+        const globalStorage = join(root, 'global', 'KukisamaTeam.chatfolio');
+        const indexed = 'aaaaaaaa-0000-4000-8000-000000000001';
+        const fallback = 'aaaaaaaa-0000-4000-8000-000000000003';
+        const sessions = join(root, '.copilot', 'session-state');
+        await mkdir(storage, { recursive: true });
+        await mkdir(globalStorage, { recursive: true });
+        await mkdir(join(sessions, indexed), { recursive: true });
+        await mkdir(join(sessions, fallback), { recursive: true });
+        await writeFile(join(sessions, indexed, 'events.jsonl'), [
+            {type: 'session.start', data: {context: {cwd: join(root, 'somewhere-else')}}},
+            {type: 'user.message', data: {content: 'Raw indexed title'}},
+        ].map(row => JSON.stringify(row)).join('\n'));
+        await writeFile(join(sessions, fallback, 'events.jsonl'), [
+            {type: 'session.start', data: {}},
+            {type: 'user.message', data: {content: 'Fallback title\nMore detail'}},
+        ].map(row => JSON.stringify(row)).join('\n'));
+        for (const id of [indexed, fallback]) await utimes(join(sessions, id, 'events.jsonl'), 1_700_000_000, 1_700_000_000);
+        const database = new DatabaseSync(join(root, '.copilot', 'session-store.db'));
+        database.exec(`CREATE TABLE sessions (
+            id TEXT PRIMARY KEY, summary TEXT, updated_at TEXT
+        )`);
+        database.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(indexed, 'Indexed title\nIgnored detail', '2026-12-24T08:00:00.000Z');
+        database.close();
+
+        const rows = await listHistory({storageUri: {scheme: 'file', fsPath: storage},
+            globalStorageUri: {scheme: 'file', fsPath: globalStorage}}, [], root);
+        assert.deepEqual(rows.map(({id: session, title, kind}) => ({session, title, kind})), [
+            {session: indexed, title: 'Indexed title', kind: 'cli'},
+            {session: fallback, title: 'Fallback title', kind: 'cli'},
+        ]);
+    } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('matches VS Code Copilot CLI titles to local journals without duplicating sessions', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'chat-history-agent-host-'));
+    try {
+        const workspace = join(root, 'workspace');
+        const global = join(root, 'global');
+        const hosted = 'aaaaaaaa-0000-4000-8000-000000000001';
+        const globalOnly = 'aaaaaaaa-0000-4000-8000-000000000002';
+        const missing = 'aaaaaaaa-0000-4000-8000-000000000003';
+        const localOnly = 'aaaaaaaa-0000-4000-8000-000000000004';
+        const old = 1_700_000_000_000;
+        const source = (id: string) => join(root, '.copilot', 'session-state', id, 'events.jsonl');
+        for (const id of [hosted, globalOnly, localOnly]) {
+            await mkdir(join(root, '.copilot', 'session-state', id), { recursive: true });
+            await writeFile(source(id), JSON.stringify({type: 'user.message', data: {content: 'Fallback prompt'}}));
+            await utimes(source(id), old / 1000, old / 1000);
+        }
+        const sqlite = (directory: string, values: Record<string, unknown>) => {
+            const db = new DatabaseSync(join(directory, 'state.vscdb'));
+            try {
+                db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)');
+                for (const [key, value] of Object.entries(values)) {
+                    db.prepare('INSERT INTO ItemTable VALUES (?, ?)').run(key, JSON.stringify(value));
+                }
+            } finally { db.close(); }
+        };
+        await mkdir(workspace);
+        await mkdir(global);
+        const host = (id: string, summary: string, scheme = 'ahp-session') => ({
+            provider: 'copilotcli', session: `${scheme}:/${id}`, summary, modifiedTime: old + 2_000,
+        });
+        sqlite(global, {
+            'localAgentHost.cachedSessions.v4': [host(globalOnly, 'Legacy title', 'copilotcli')],
+            'localAgentHost.cachedSessions.v5': [host(hosted, 'Agent host cached title'), host(globalOnly, 'Global CLI title'),
+                host(missing, 'Missing local journal')],
+        });
+        const row = (id: string, label: string, resource = `agent-host-copilotcli:/${id}`, providerType = 'agent-host-copilotcli') => ({
+            providerType, resource, label, timing: { created: old + 3_000, lastRequestStarted: old + 4_000, lastRequestEnded: old + 5_000 },
+        });
+        sqlite(workspace, { 'agentSessions.model.cache': [
+            row(hosted, 'Visible VS Code label'),
+            row(localOnly, 'Remote title', `agent-host-copilotcli://other/${localOnly}`),
+            row(localOnly, 'Cloud title', `agent-host-copilotcli:/${localOnly}`, 'copilot-cloud-agent'),
+            row(localOnly, 'Invalid URI', `copilotcli:/../${localOnly}`, 'copilotcli'),
+            row(localOnly, 'Wrong provider', `copilotcli:/${localOnly}`),
+        ] });
+
+        const globalStorageUri = {scheme: 'vscode-userdata', fsPath: join(global, 'chatfolio')};
+        const rows = await listHistory({storageUri: {scheme: 'file', fsPath: join(workspace, 'chatfolio')}, globalStorageUri}, [], root);
+        assert.deepEqual(rows.map(({id, title, source, modified, kind}) => ({id, title, source, modified, kind})), [
+            {id: hosted, title: 'Visible VS Code label', source: source(hosted), modified: old + 5_000, kind: 'cli'},
+            {id: globalOnly, title: 'Global CLI title', source: source(globalOnly), modified: old + 2_000, kind: 'cli'},
+            {id: localOnly, title: 'Fallback prompt', source: source(localOnly), modified: old, kind: 'cli'},
+        ]);
+        const noWorkspace = await listHistory({globalStorageUri}, [], root);
+        assert.equal(noWorkspace.find(item => item.id === hosted)?.title, 'Agent host cached title');
+        assert.deepEqual((await loadSession(rows[0].source)).requests.map(request => (request as {message: string}).message), ['Fallback prompt']);
     } finally { await rm(root, { recursive: true, force: true }); }
 });
 

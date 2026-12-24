@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Show locally saved Copilot CLI sessions, including those hosted by VS Code or started outside the current workspace.
+- Reuse the visible title from VS Code's Sessions list when it matches a local CLI transcript, with local metadata and event-file fallbacks.
+- Show a terminal icon and `CLI` label for Copilot CLI, and a speech-bubble icon for ordinary VS Code chats.
+
 ## 0.2.2
 
 - Match the built-in chat list more closely by showing indexed question titles and relative dates without session ID suffixes.

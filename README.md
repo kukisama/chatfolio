@@ -6,11 +6,11 @@ Export saved Copilot conversations as standalone HTML. The document works offlin
 2. In **Chat History**, click the export icon beside a session, or right-click it and choose **Export as HTML…**.
 3. Choose whether to include tool receipts, then save the HTML.
 
-The menu belongs to the **Chatfolio sidebar**, not the built-in Copilot chat list. Chat History shows top-level question titles and relative dates; derived child sessions are hidden. No proposed API, Python, sign-in, or network request is required by Chatfolio. **Open Session File…** accepts a saved VS Code `.json` / `.jsonl` or Copilot CLI `events.jsonl`. Sessions with no locally saved data cannot be exported.
+The menu belongs to the **Chatfolio sidebar**, not the built-in Copilot chat list. Chat History shows top-level VS Code chats and locally saved Copilot CLI sessions, including CLI sessions hosted by VS Code and sessions started in another folder. When available, CLI entries use the title from the built-in Sessions list. Look for the terminal icon and `CLI` label; ordinary VS Code chats use a speech-bubble icon. Derived VS Code child sessions are hidden. No proposed API, Python, sign-in, or network request is required by Chatfolio. **Open Session File…** accepts a saved VS Code `.json` / `.jsonl` or Copilot CLI `events.jsonl`. Sessions without local transcripts cannot be exported.
 
 ## Copilot 聊天记录导出
 
-打开 VS Code 活动栏的 **Chatfolio**，在「聊天记录」列表点会话旁的导出按钮，或右键选择「导出为 HTML…」。导出的单文件可以离线打开。列表显示顶级提问名称和相对日期，不显示派生的子会话。列表基于当前配置下的本地会话，格式可能随 Copilot 更新；列表中找不到时可直接打开会话文件。
+打开 VS Code 活动栏的 **Chatfolio**，在「聊天记录」列表点会话旁的导出按钮，或右键选择「导出为 HTML…」。导出的单文件可以离线打开。普通 VS Code 聊天使用气泡图标；Copilot CLI 会话使用终端图标和 `CLI` 标签，包括由 VS Code 托管、从其他文件夹启动的本地会话。CLI 条目优先使用内置「会话」列表的标题；没有本地日志的会话不会出现在导出列表中。派生的 VS Code 子会话不会重复显示。列表中找不到时，也可以直接打开本地会话文件。
 
 打开 Chatfolio 时仅在本机读取会话索引和标题；导出时读取你选择的会话正文。不上传、不执行聊天里的命令、不覆盖现有文件。用户正文、回复和截图也可能包含敏感信息；在分享前请检查。Chatfolio is an independent extension, not affiliated with GitHub or Microsoft.
 

@@ -11,10 +11,13 @@ class SessionItem extends vscode.TreeItem {
         super(entry.title);
         this.id = `${entry.kind}:${entry.id}`;
         this.contextValue = 'chatfolio.session';
-        this.iconPath = new vscode.ThemeIcon('comment-discussion');
+        const cli = entry.kind === 'cli';
+        this.iconPath = cli
+            ? new vscode.ThemeIcon('terminal', new vscode.ThemeColor('terminal.ansiGreen'))
+            : new vscode.ThemeIcon('comment-discussion');
         const relative = formatRelativeTime(entry.modified, Date.now(), vscode.env.language);
-        this.description = `${entry.kind === 'cli' ? 'CLI · ' : ''}${relative}`;
-        this.tooltip = `${entry.title}\n${new Date(entry.modified).toLocaleString(vscode.env.language)}`;
+        this.description = `${cli ? 'CLI · ' : ''}${relative}`;
+        this.tooltip = `${entry.title}\n${cli ? 'Copilot CLI' : ui('VS Code Chat', 'VS Code 聊天')} · ${new Date(entry.modified).toLocaleString(vscode.env.language)}`;
     }
 }
 

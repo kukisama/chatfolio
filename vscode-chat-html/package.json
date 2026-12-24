@@ -3,7 +3,7 @@
   "displayName": "%extension.name%",
   "description": "%extension.description%",
   "publisher": "KukisamaTeam",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "license": "MIT",
   "private": true,
   "engines": { "vscode": "^1.143.1" },
@@ -37,7 +37,7 @@
   },
   "scripts": {
     "build": "tsc --noEmit && node scripts/build.mjs",
-    "package": "npm run build && cd ../target/vscode-chat-html && node ../../vscode-chat-html/node_modules/@vscode/vsce/vsce package --no-dependencies --out ../chatfolio-0.2.2.vsix",
+    "package": "npm run build && cd ../target/vscode-chat-html && node ../../vscode-chat-html/node_modules/@vscode/vsce/vsce package --no-dependencies --out ../chatfolio-0.3.0.vsix",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test test/export.test.ts"
   },
   "dependencies": {
