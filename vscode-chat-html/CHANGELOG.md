@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Document the optional Chatfolio CLI for AI agents and scripts to list local sessions and export HTML without starting VS Code.
+- Distribute a separate Windows x64 portable CLI through GitHub Releases. The extension sidebar workflow and runtime requirements are unchanged.
+
 ## 0.3.0
 
 - Show locally saved Copilot CLI sessions, including those hosted by VS Code or started outside the current workspace.

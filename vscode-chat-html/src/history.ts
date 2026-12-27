@@ -124,10 +124,10 @@ export function formatRelativeTime(value: number, now = Date.now(), locale?: str
     return new Intl.RelativeTimeFormat(locale, { numeric: 'always' }).format(-Math.floor(elapsed / size), unit);
 }
 
-export async function listHistory(context: HistoryContext, _workspacePaths: string[], home = homedir()): Promise<HistoryItem[]> {
+export async function listHistory(context: HistoryContext, _workspacePaths: string[], home = homedir(), options: { workspaceOnly?: boolean } = {}): Promise<HistoryItem[]> {
     const [chatSessions, agentSessions] = storageValues(context.storageUri, 'chat.ChatSessionStore.index', 'agentSessions.model.cache');
     const rows: HistoryItem[] = [], seen = new Set<string>(), index = sessionIndex(chatSessions);
-    for (const uri of [context.storageUri, context.globalStorageUri]) {
+    for (const uri of options.workspaceOnly ? [context.storageUri] : [context.storageUri, context.globalStorageUri]) {
         if (!isLocalStorage(uri)) continue;
         const directory = join(dirname(uri.fsPath), 'chatSessions');
         const files = (await entries(directory)).sort((a, b) => Number(b.name.endsWith('.jsonl')) - Number(a.name.endsWith('.jsonl')));
@@ -150,6 +150,7 @@ export async function listHistory(context: HistoryContext, _workspacePaths: stri
             } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
         }
     }
+    if (options.workspaceOnly) return rows;
     const directory = join(home, '.copilot', 'session-state');
     const cliMetadata = cliIndex(home);
     addAgentHostMetadata(cliMetadata, context.globalStorageUri, agentSessions);
